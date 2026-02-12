@@ -13,6 +13,7 @@ Current implementation includes:
 - Runtime control (`v2`)
 - Template management (`tmpl`)
 - Config generation preview (`confgen`)
+- Offline config generator tool (`tools config-generator`)
 
 Not implemented yet:
 - Route policy (`route`)
@@ -121,6 +122,12 @@ Inside the config home:
 vv ob add --from-url 'ss://aes-128-gcm:pass@1.1.1.1:8388#demo-ss'
 ```
 
+Or add from vv schema JSON:
+
+```bash
+vv ob add --from-vv '{"schema_version":1,"name":"demo-vmess","protocol":"vmess","server":"example.com","port":443,"auth":{"secret":"uuid","cipher":"auto"},"transport":{"type":"ws","path":"/ws","host":"cdn.example.com","tls":{"enable":true,"allow_insecure":false}},"extensions":{}}'
+```
+
 Or use editor mode:
 
 ```bash
@@ -149,6 +156,21 @@ vv v2 status
 vv v2 logs -n 100
 vv v2 down
 ```
+
+### 5. Generate vv schema with local web UI
+
+```bash
+vv tools config-generator
+```
+
+Optional:
+
+```bash
+vv tools config-generator --open
+vv tools config-generator --output /tmp/vv-config-generator.html
+```
+
+The generated page is local and offline (no network access). It outputs a vv schema JSON and a copy-ready `vv ob add --from-vv '...'` command.
 
 ## Subscription Workflow
 
@@ -266,6 +288,11 @@ http_port = 1080
   - unsupported nodes can be selected
   - startup fails at `vv v2 up`
 
+`vv ob add --from-vv` is permissive for schema-valid nodes:
+- node is saved first
+- if current client cannot use it, a warning is printed at add time
+- hard failure remains at `vv confgen` / `vv v2 up` when rendering runtime config
+
 Current status:
 - `v2ray` is implemented
 - `singbox` exists as a placeholder and returns "not implemented yet"
@@ -303,6 +330,7 @@ vv subs --help
 vv gp --help
 vv ob --help
 vv v2 --help
+vv tools --help
 ```
 
 ## Notes and Limitations

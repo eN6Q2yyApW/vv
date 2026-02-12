@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, BufRead, BufReader, IsTerminal, Read, Seek, Write};
 use std::net::{TcpStream, ToSocketAddrs};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -12,10 +12,11 @@ use clap::{CommandFactory, Parser};
 use serde_json::json;
 use tabled::settings::Style;
 use tabled::{Table, Tabled};
+use uuid::Uuid;
 
 use crate::cli::{
     Cli, Command as RootCommand, ConflictPolicy, GpCommand, GpModAction, ObCommand, PathCommand,
-    SubsCommand, TmplCommand, V2Command,
+    SubsCommand, TmplCommand, ToolsCommand, V2Command,
 };
 use crate::client::adapter_for;
 use crate::config::{AppConfig, AppPaths, SelectionMode};
@@ -26,6 +27,8 @@ use crate::model::{
 use crate::parser::{parse_share_link, parse_subscription_payload};
 use crate::render::{DEFAULT_V2RAY_TEMPLATE, build_outbounds, render_v2ray_template};
 use crate::store::Store;
+use crate::tools::CONFIG_GENERATOR_HTML;
+use crate::vv_schema::parse_vv_schema_json;
 
 pub fn run() -> Result<()> {
     let cli = Cli::parse();
@@ -34,6 +37,12 @@ pub fn run() -> Result<()> {
 
     if cli.command.is_none() {
         print_help()?;
+    }
+
+    if matches!(cli.command.as_ref(), Some(RootCommand::Tools(_))) {
+        if let Some(RootCommand::Tools(args)) = cli.command {
+            return handle_tools(args.command);
+        }
     }
 
     ensure_config_repo(&store, &cli)?;
@@ -52,6 +61,7 @@ pub fn run() -> Result<()> {
         RootCommand::Confgen => handle_confgen(&store, &config),
         RootCommand::Tmpl(args) => handle_tmpl(args.command, &store),
         RootCommand::Path(args) => handle_path(args.command, &store),
+        RootCommand::Tools(_) => unreachable!("tools command handled before config repo checks"),
         RootCommand::Route => {
             println!("route is planned for a later version");
             Ok(())
@@ -605,29 +615,38 @@ fn handle_gp(cmd: GpCommand, store: &Store, config: &AppConfig) -> Result<()> {
 
 fn handle_ob(cmd: ObCommand, store: &Store, config: &AppConfig) -> Result<()> {
     match cmd {
-        ObCommand::Add { from_url, edit } => {
-            let link = if let Some(u) = from_url {
-                u
-            } else if edit {
-                open_editor_for_ob_add()?
+        ObCommand::Add {
+            from_url,
+            from_vv,
+            edit,
+        } => {
+            let provided_count = usize::from(from_url.is_some())
+                + usize::from(from_vv.is_some())
+                + usize::from(edit);
+            if provided_count != 1 {
+                return Err(anyhow!(
+                    "please provide exactly one input method: --from-url, --from-vv, or -e"
+                ));
+            }
+
+            let node = if let Some(u) = from_url {
+                parse_share_link(&u, "man")?
+            } else if let Some(vv) = from_vv {
+                parse_vv_schema_json(&vv, "man")?
             } else {
-                return Err(anyhow!("please provide --from-url or -e"));
+                let link = open_editor_for_ob_add()?;
+                parse_share_link(&link, "man")?
             };
 
-            let node = parse_share_link(&link, "man")?;
-            store.save_node(&node)?;
+            save_manual_node(store, &node)?;
 
-            let mut groups = store.load_groups()?;
-            ensure_builtin_groups(&mut groups);
-            let manual = groups
-                .groups
-                .iter_mut()
-                .find(|g| g.name == "manual")
-                .ok_or_else(|| anyhow!("manual group missing"))?;
-            if !manual.members.contains(&node.id) {
-                manual.members.push(node.id.clone());
+            let adapter = adapter_for(&config.client.kind);
+            if let Err(err) = adapter.validate_node(&node) {
+                eprintln!(
+                    "warning: node saved but incompatible with current client {:?}: {:#}",
+                    config.client.kind, err
+                );
             }
-            store.save_groups(&groups)?;
 
             println!("node added: {} ({})", node.name, node.id);
             Ok(())
@@ -802,6 +821,96 @@ fn handle_path(cmd: PathCommand, store: &Store) -> Result<()> {
             Ok(())
         }
     }
+}
+
+fn handle_tools(cmd: ToolsCommand) -> Result<()> {
+    match cmd {
+        ToolsCommand::ConfigGenerator { open, output } => {
+            let out_path = write_config_generator_html(output.as_deref())?;
+            println!("config generator page written to {}", out_path.display());
+            println!("open this file in your browser and copy the generated command");
+            if open {
+                if let Err(err) = open_in_browser(&out_path) {
+                    eprintln!("warning: failed to open browser automatically: {:#}", err);
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
+fn write_config_generator_html(output: Option<&str>) -> Result<PathBuf> {
+    let path = if let Some(p) = output {
+        PathBuf::from(p)
+    } else {
+        std::env::temp_dir().join(format!("vv-config-generator-{}.html", Uuid::new_v4()))
+    };
+
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+
+    fs::write(&path, CONFIG_GENERATOR_HTML)
+        .with_context(|| format!("write config generator page {}", path.display()))?;
+    Ok(path)
+}
+
+fn open_in_browser(path: &Path) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        let status = Command::new("open")
+            .arg(path)
+            .status()
+            .context("invoke open")?;
+        if !status.success() {
+            return Err(anyhow!("open returned non-zero status"));
+        }
+        return Ok(());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let status = Command::new("cmd")
+            .arg("/C")
+            .arg("start")
+            .arg("")
+            .arg(path)
+            .status()
+            .context("invoke start")?;
+        if !status.success() {
+            return Err(anyhow!("start returned non-zero status"));
+        }
+        return Ok(());
+    }
+
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        let status = Command::new("xdg-open")
+            .arg(path)
+            .status()
+            .context("invoke xdg-open")?;
+        if !status.success() {
+            return Err(anyhow!("xdg-open returned non-zero status"));
+        }
+        Ok(())
+    }
+}
+
+fn save_manual_node(store: &Store, node: &Node) -> Result<()> {
+    store.save_node(node)?;
+
+    let mut groups = store.load_groups()?;
+    ensure_builtin_groups(&mut groups);
+    let manual = groups
+        .groups
+        .iter_mut()
+        .find(|g| g.name == "manual")
+        .ok_or_else(|| anyhow!("manual group missing"))?;
+    if !manual.members.contains(&node.id) {
+        manual.members.push(node.id.clone());
+    }
+    store.save_groups(&groups)?;
+    Ok(())
 }
 
 fn ensure_builtin_groups(groups: &mut GroupsFile) {

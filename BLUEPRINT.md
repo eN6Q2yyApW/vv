@@ -14,6 +14,7 @@ Current release focus is **v1 CLI** with **V2Ray runtime support**. TUI support 
 - Template management (`tmpl`)
 - Path inspection (`path`)
 - Instant config generation (`confgen`)
+- Offline config generator tool (`tools config-generator`)
 
 ### Not implemented yet
 - `route` command behavior
@@ -25,7 +26,7 @@ Current release focus is **v1 CLI** with **V2Ray runtime support**. TUI support 
 - **Group**: named collection of node IDs.
   - Built-in groups: `current`, `manual`
   - Source types: `reserved`, `sub`, `man`
-- **Node**: unified outbound abstraction (`Node`) parsed from share links.
+- **Node**: unified outbound abstraction (`Node`) parsed from share links or vv schema JSON.
 - **Template**: user-editable config template used for final V2Ray config rendering.
 
 ## 4. Architecture
@@ -36,6 +37,8 @@ The project is split into layers:
 - `model.rs`: domain models (`Node`, `Group`, `Subscription`, status views)
 - `store.rs`: text-based persistence and atomic writes
 - `parser.rs`: share-link and subscription payload parsing
+- `vv_schema.rs`: vv schema JSON parsing and normalization into `Node`
+- `tools.rs`: embedded offline web page for vv schema generation
 - `client.rs`: client adapter abstraction and capability checks
 - `render.rs`: outbound rendering and template injection
 - `config.rs`: app config and path resolution
@@ -93,6 +96,8 @@ Each node stores:
   - `deleted_at` (soft delete tombstone)
   - latency info (`tcp_ms`, `http_ms`, `tested_at`)
 
+Manual `ob add --from-vv` stores the original vv schema payload under `extra.vv_schema` and keeps adapter extension payload under `extra.extensions`.
+
 ## 7. Subscription Update and Conflict Policy
 On update:
 - Exact content match (`hash_full`) updates timestamp only.
@@ -125,6 +130,11 @@ Client abstraction is introduced for future multi-client support.
   - `strict` (default): reject unsupported nodes at `ob use`
   - `defer`: allow selection, fail at startup (`v2 up`)
 
+For `ob add --from-vv`:
+- schema-valid nodes are persisted first
+- add command prints warning if current client adapter cannot validate the node
+- runtime render/start (`confgen`, `v2 up`) remains strict and fails on unsupported nodes
+
 ## 9. Runtime and Template Rendering
 `confgen` and `v2 up` share generation pipeline:
 1. collect active nodes from `current`
@@ -152,7 +162,12 @@ Used by `ob use` and `gp mod add/rm`:
 Comma-separated values are supported.
 If an unprefixed UUID prefix matches multiple nodes, selection fails and candidates are shown.
 
-## 11. Output Contract
+## 11. Offline Tools
+- `tools config-generator` emits a self-contained HTML page (no external assets/network).
+- The page builds vv schema JSON and copy-ready CLI command for `ob add --from-vv`.
+- Command runs without requiring config-repo initialization.
+
+## 12. Output Contract
 `ls/status/current` style commands support `-j/--json`.
 Without `-j`, list-style commands render as PostgreSQL-style tables.
 
@@ -160,13 +175,14 @@ JSON output is intended to be script-friendly:
 - core fields are stable
 - additive fields may be introduced in future versions
 
-## 12. Current Limitations
+## 13. Current Limitations
 - Route and DNS policy systems are not implemented.
 - HTTP latency in node testing is direct HTTP timing, not per-node proxied timing yet.
 - V2Ray runtime integration assumes local binary availability (`PATH` or configured binary).
 - `sing-box` runtime/config generation is not implemented yet.
+- `tools config-generator` import is currently best-effort for V2Ray outbound JSON.
 
-## 13. Near-Term Extension Path
+## 14. Near-Term Extension Path
 - Implement per-node proxied HTTP latency probing.
 - Add complete `sing-box` adapter.
 - Implement `route` and `dns` features.

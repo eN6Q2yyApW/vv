@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VV Config Generator</title>
+  <style>
+    :root {
+      --bg0: #f4f6ea;
+      --bg1: #e9f0d9;
+      --surface: #fdfdf8;
+      --ink: #182026;
+      --ink-soft: #45525c;
+      --line: #ccd6c2;
+      --accent: #117a65;
+      --accent-2: #ef7f4d;
+      --warn: #9d4a00;
+      --err: #a0202a;
+      --radius: 12px;
+      --mono: "IBM Plex Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+      --sans: "Avenir Next", "Segoe UI Variable", "Trebuchet MS", "Gill Sans", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      font-family: var(--sans);
+      background:
+        radial-gradient(circle at 10% 20%, rgba(17, 122, 101, 0.15), transparent 40%),
+        radial-gradient(circle at 90% 10%, rgba(239, 127, 77, 0.18), transparent 45%),
+        linear-gradient(130deg, var(--bg0), var(--bg1));
+    }
+
+    .wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 28px 18px 36px;
+      display: grid;
+      gap: 18px;
+    }
+
+    .hero {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px;
+      background: linear-gradient(160deg, #fefef9, #f1f7e8);
+      box-shadow: 0 6px 24px rgba(24, 32, 38, 0.08);
+    }
+
+    .hero h1 {
+      margin: 0;
+      letter-spacing: 0.04em;
+      font-size: 1.5rem;
+    }
+
+    .hero p {
+      margin: 8px 0 0;
+      color: var(--ink-soft);
+    }
+
+    .grid {
+      display: grid;
+      gap: 18px;
+      grid-template-columns: 1.2fr 1fr;
+    }
+
+    @media (max-width: 980px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      padding: 16px;
+      min-width: 0;
+      box-shadow: 0 4px 16px rgba(24, 32, 38, 0.06);
+    }
+
+    .panel h2 {
+      margin: 0 0 12px;
+      font-size: 1.1rem;
+    }
+
+    .rows {
+      display: grid;
+      gap: 10px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    @media (max-width: 640px) {
+      .rows {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    label {
+      display: block;
+      font-size: 0.9rem;
+      margin-bottom: 4px;
+      color: var(--ink-soft);
+    }
+
+    input, select, textarea, button {
+      width: 100%;
+      font: inherit;
+      color: inherit;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px 10px;
+      background: #fff;
+    }
+
+    textarea {
+      min-height: 108px;
+      resize: vertical;
+      font-family: var(--mono);
+      font-size: 0.85rem;
+    }
+
+    .tls-box {
+      border: 1px dashed var(--line);
+      border-radius: 10px;
+      padding: 10px;
+      margin-top: 10px;
+      background: #f8fbf4;
+    }
+
+    .inline {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .inline input[type="checkbox"] {
+      width: auto;
+      margin: 0;
+    }
+
+    .muted {
+      font-size: 0.82rem;
+      color: var(--ink-soft);
+      margin-top: 6px;
+    }
+
+    .pill {
+      display: inline-block;
+      background: #ebf7f3;
+      color: var(--accent);
+      border: 1px solid #bcded5;
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 0.76rem;
+      margin: 0 8px 8px 0;
+    }
+
+    .actions {
+      display: grid;
+      gap: 8px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin-top: 10px;
+    }
+
+    button {
+      background: linear-gradient(160deg, #fff, #f5f7f1);
+      cursor: pointer;
+      transition: transform 120ms ease, border-color 120ms ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      border-color: #9db4a8;
+    }
+
+    .primary {
+      background: linear-gradient(140deg, #effbf8, #d7f1ea);
+      border-color: #8cc8b8;
+    }
+
+    .status {
+      margin-top: 12px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .status-box {
+      border-radius: 10px;
+      padding: 9px 10px;
+      border: 1px solid var(--line);
+      font-size: 0.86rem;
+      line-height: 1.4;
+      background: #fff;
+    }
+
+    .warn { border-color: #e2bc9f; color: var(--warn); background: #fff7ef; }
+    .err { border-color: #dd9da3; color: var(--err); background: #fff4f5; }
+
+    pre {
+      margin: 0;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: #f8fbff;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      line-height: 1.4;
+      max-height: 260px;
+    }
+
+    #cmd-out {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="hero">
+      <h1>VV Local Config Generator</h1>
+      <p>Offline page. No network requests. Build vv schema JSON and copy a ready CLI command.</p>
+      <span class="pill">schema_version: 1</span>
+      <span class="pill">output: JSON only</span>
+      <span class="pill">command: vv ob add --from-vv</span>
+    </section>
+
+    <section class="grid">
+      <div class="panel">
+        <h2>Outbound Form</h2>
+        <div class="rows">
+          <div>
+            <label for="name">Name</label>
+            <input id="name" placeholder="my-node" />
+          </div>
+          <div>
+            <label for="protocol">Protocol</label>
+            <select id="protocol">
+              <option value="vmess">vmess</option>
+              <option value="vless">vless</option>
+              <option value="trojan">trojan</option>
+              <option value="shadowsocks">shadowsocks</option>
+              <option value="hysteria2">hysteria2</option>
+              <option value="tuic">tuic</option>
+              <option value="socks">socks</option>
+              <option value="http">http</option>
+            </select>
+          </div>
+          <div>
+            <label for="server">Server</label>
+            <input id="server" placeholder="example.com" />
+          </div>
+          <div>
+            <label for="port">Port</label>
+            <input id="port" type="number" min="1" max="65535" value="443" />
+          </div>
+          <div>
+            <label id="secret-label" for="secret">Secret</label>
+            <input id="secret" placeholder="uuid-or-password" />
+          </div>
+          <div>
+            <label id="cipher-label" for="cipher">Cipher / Method</label>
+            <input id="cipher" placeholder="auto / none / aes-128-gcm..." />
+          </div>
+          <div>
+            <label for="transport-type">Transport Type</label>
+            <select id="transport-type">
+              <option value="tcp">tcp</option>
+              <option value="ws">ws</option>
+              <option value="grpc">grpc</option>
+              <option value="quic">quic</option>
+              <option value="udp">udp</option>
+              <option value="h2">h2</option>
+            </select>
+          </div>
+          <div>
+            <label for="transport-host">Transport Host / Authority</label>
+            <input id="transport-host" placeholder="cdn.example.com" />
+          </div>
+          <div>
+            <label for="transport-path">Transport Path / Service Name</label>
+            <input id="transport-path" placeholder="/ws or grpc-service" />
+          </div>
+        </div>
+
+        <div class="tls-box">
+          <div class="inline">
+            <input id="tls-enable" type="checkbox" />
+            <label for="tls-enable">Enable TLS</label>
+          </div>
+          <div id="tls-fields" class="rows" style="display:none;margin-top:8px;">
+            <div>
+              <label for="tls-sni">SNI</label>
+              <input id="tls-sni" placeholder="example.com" />
+            </div>
+            <div>
+              <label for="tls-alpn">ALPN (comma-separated)</label>
+              <input id="tls-alpn" placeholder="h2,http/1.1" />
+            </div>
+            <div>
+              <div class="inline">
+                <input id="tls-insecure" type="checkbox" />
+                <label for="tls-insecure">allow_insecure</label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:10px;">
+          <label for="extensions">Extensions JSON (optional, object)</label>
+          <textarea id="extensions" placeholder='{"v2ray":{"mux":{"enabled":true}}}'></textarea>
+          <div id="protocol-hint" class="muted"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Import Existing V2Ray Outbound JSON</h2>
+        <textarea id="import-json" placeholder='{"protocol":"vmess","settings":{},"streamSettings":{}}'></textarea>
+        <div class="actions">
+          <button id="import-btn" class="primary" type="button">Import To Form</button>
+          <button id="reset-btn" type="button">Reset Form</button>
+        </div>
+        <div class="muted">Import is best-effort and may produce warnings for unmapped fields.</div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="panel">
+        <h2>VV Schema JSON</h2>
+        <div class="actions">
+          <button id="build-btn" class="primary" type="button">Build Schema</button>
+          <button id="copy-schema-btn" type="button">Copy Schema</button>
+        </div>
+        <pre id="schema-out">{}</pre>
+      </div>
+      <div class="panel">
+        <h2>Copy-Ready CLI Command</h2>
+        <div class="actions">
+          <button id="copy-cmd-btn" class="primary" type="button">Copy Command</button>
+        </div>
+        <pre id="cmd-out">vv ob add --from-vv '...'</pre>
+        <div class="status">
+          <div id="errors" class="status-box err" style="display:none;"></div>
+          <div id="warnings" class="status-box warn" style="display:none;"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const protocolHint = {
+      vmess: "Secret is user UUID. Cipher is security (default: auto).",
+      vless: "Secret is user UUID. Cipher maps to encryption (default: none).",
+      trojan: "Secret is password.",
+      shadowsocks: "Secret is password. Cipher is method (example: aes-128-gcm).",
+      hysteria2: "Secret is authentication token/password for your profile.",
+      tuic: "Secret should identify auth token/uuid as required by your provider.",
+      socks: "Optional secret/cipher fields can be used for custom metadata.",
+      http: "Optional secret/cipher fields can be used for custom metadata."
+    };
+
+    const requiredSecretProtocols = new Set(["vmess", "vless", "trojan", "shadowsocks", "hysteria2", "tuic"]);
+
+    const formIds = [
+      "name", "protocol", "server", "port", "secret", "cipher",
+      "transport-type", "transport-host", "transport-path",
+      "tls-enable", "tls-insecure", "tls-sni", "tls-alpn", "extensions"
+    ];
+
+    const state = { importWarnings: [] };
+
+    function byId(id) { return document.getElementById(id); }
+    function text(id, v) { byId(id).textContent = v; }
+    function val(id) { return byId(id).value.trim(); }
+
+    function updateTlsVisibility() {
+      byId("tls-fields").style.display = byId("tls-enable").checked ? "grid" : "none";
+    }
+
+    function updateProtocolHint() {
+      const protocol = val("protocol");
+      text("protocol-hint", protocolHint[protocol] || "");
+
+      const secretLabel = protocol === "trojan" || protocol === "shadowsocks" ? "Password / Secret" : "Secret";
+      byId("secret-label").textContent = secretLabel;
+      byId("cipher-label").textContent = protocol === "shadowsocks" ? "Method" : "Cipher / Method";
+    }
+
+    function parseExtensions(errors) {
+      const raw = val("extensions");
+      if (!raw) {
+        return {};
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          return parsed;
+        }
+        errors.push("extensions must be a JSON object.");
+        return {};
+      } catch (err) {
+        errors.push("extensions is not valid JSON.");
+        return {};
+      }
+    }
+
+    function compactObject(obj) {
+      if (Array.isArray(obj)) {
+        return obj.map(compactObject);
+      }
+      if (obj && typeof obj === "object") {
+        const out = {};
+        for (const [k, v] of Object.entries(obj)) {
+          if (v === null || v === undefined || v === "") continue;
+          const c = compactObject(v);
+          if (c && typeof c === "object" && !Array.isArray(c) && Object.keys(c).length === 0) continue;
+          out[k] = c;
+        }
+        return out;
+      }
+      return obj;
+    }
+
+    function buildSchemaFromForm() {
+      const errors = [];
+      const warnings = [...state.importWarnings];
+      const protocol = val("protocol");
+      const name = val("name");
+      const server = val("server");
+      const port = Number(val("port"));
+      const secret = val("secret");
+      const cipher = val("cipher");
+
+      if (!name) errors.push("name is required.");
+      if (!server) errors.push("server is required.");
+      if (!Number.isInteger(port) || port < 1 || port > 65535) errors.push("port must be 1..65535.");
+      if (requiredSecretProtocols.has(protocol) && !secret) {
+        errors.push("secret is required for protocol " + protocol + ".");
+      }
+
+      const transport = {
+        type: val("transport-type") || "tcp",
+        path: val("transport-path") || undefined,
+        host: val("transport-host") || undefined
+      };
+
+      if (byId("tls-enable").checked) {
+        transport.tls = {
+          enable: true,
+          allow_insecure: byId("tls-insecure").checked,
+          sni: val("tls-sni") || undefined,
+          alpn: (val("tls-alpn") || "")
+            .split(",")
+            .map((x) => x.trim())
+            .filter(Boolean)
+        };
+      }
+
+      const extensions = parseExtensions(errors);
+
+      const schema = compactObject({
+        schema_version: 1,
+        name,
+        protocol,
+        server,
+        port,
+        auth: {
+          secret: secret || undefined,
+          cipher: cipher || undefined
+        },
+        transport,
+        extensions
+      });
+
+      return { schema, errors, warnings };
+    }
+
+    function escapeForSingleQuotedShell(s) {
+      return s.replace(/'/g, "'\"'\"'");
+    }
+
+    function renderOutput() {
+      const { schema, errors, warnings } = buildSchemaFromForm();
+      const schemaText = JSON.stringify(schema, null, 2);
+      const compactSchemaText = JSON.stringify(schema);
+      text("schema-out", schemaText);
+
+      const cmd = errors.length
+        ? "vv ob add --from-vv '<invalid schema, fix errors first>'"
+        : "vv ob add --from-vv '" + escapeForSingleQuotedShell(compactSchemaText) + "'";
+      text("cmd-out", cmd);
+
+      const errBox = byId("errors");
+      if (errors.length) {
+        errBox.style.display = "block";
+        errBox.innerHTML = "<strong>Errors</strong><br>" + errors.join("<br>");
+      } else {
+        errBox.style.display = "none";
+        errBox.innerHTML = "";
+      }
+
+      const warnBox = byId("warnings");
+      if (warnings.length) {
+        warnBox.style.display = "block";
+        warnBox.innerHTML = "<strong>Warnings</strong><br>" + warnings.join("<br>");
+      } else {
+        warnBox.style.display = "none";
+        warnBox.innerHTML = "";
+      }
+    }
+
+    async function copyText(value) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(value);
+          return true;
+        }
+      } catch (_) {}
+
+      const temp = document.createElement("textarea");
+      temp.value = value;
+      document.body.appendChild(temp);
+      temp.select();
+      try {
+        document.execCommand("copy");
+        document.body.removeChild(temp);
+        return true;
+      } catch (_) {
+        document.body.removeChild(temp);
+        return false;
+      }
+    }
+
+    function setFormValue(id, value) {
+      const el = byId(id);
+      if (el.type === "checkbox") {
+        el.checked = !!value;
+      } else {
+        el.value = value == null ? "" : String(value);
+      }
+    }
+
+    function resetForm() {
+      state.importWarnings = [];
+      setFormValue("name", "");
+      setFormValue("protocol", "vmess");
+      setFormValue("server", "");
+      setFormValue("port", "443");
+      setFormValue("secret", "");
+      setFormValue("cipher", "");
+      setFormValue("transport-type", "tcp");
+      setFormValue("transport-host", "");
+      setFormValue("transport-path", "");
+      setFormValue("tls-enable", false);
+      setFormValue("tls-insecure", false);
+      setFormValue("tls-sni", "");
+      setFormValue("tls-alpn", "");
+      setFormValue("extensions", "");
+      updateTlsVisibility();
+      updateProtocolHint();
+      renderOutput();
+    }
+
+    function importV2rayJson() {
+      state.importWarnings = [];
+      const raw = val("import-json");
+      if (!raw) {
+        state.importWarnings.push("Import box is empty.");
+        renderOutput();
+        return;
+      }
+
+      let obj;
+      try {
+        obj = JSON.parse(raw);
+      } catch (_) {
+        state.importWarnings.push("Import JSON is invalid.");
+        renderOutput();
+        return;
+      }
+
+      const protocol = String(obj.protocol || "").trim();
+      if (!protocolHint[protocol]) {
+        state.importWarnings.push("Unsupported import protocol: " + protocol);
+        renderOutput();
+        return;
+      }
+
+      setFormValue("protocol", protocol);
+      setFormValue("name", obj.tag || protocol + "-imported");
+
+      const stream = obj.streamSettings || {};
+      const network = stream.network || "tcp";
+      const typeMap = new Set(["tcp", "ws", "grpc", "quic", "udp", "h2"]);
+      setFormValue("transport-type", typeMap.has(network) ? network : "tcp");
+
+      if (stream.security === "tls" || stream.tlsSettings) {
+        setFormValue("tls-enable", true);
+        const tls = stream.tlsSettings || {};
+        setFormValue("tls-insecure", !!tls.allowInsecure);
+        setFormValue("tls-sni", tls.serverName || "");
+        if (Array.isArray(tls.alpn)) {
+          setFormValue("tls-alpn", tls.alpn.join(","));
+        }
+      } else {
+        setFormValue("tls-enable", false);
+        setFormValue("tls-insecure", false);
+        setFormValue("tls-sni", "");
+        setFormValue("tls-alpn", "");
+      }
+
+      if (network === "ws" && stream.wsSettings) {
+        setFormValue("transport-path", stream.wsSettings.path || "");
+        setFormValue("transport-host", stream.wsSettings.headers && stream.wsSettings.headers.Host ? stream.wsSettings.headers.Host : "");
+      } else if (network === "grpc" && stream.grpcSettings) {
+        setFormValue("transport-path", stream.grpcSettings.serviceName || "");
+        setFormValue("transport-host", "");
+      } else {
+        setFormValue("transport-path", "");
+        setFormValue("transport-host", "");
+      }
+
+      const settings = obj.settings || {};
+      if (protocol === "vmess" || protocol === "vless") {
+        const vnext = Array.isArray(settings.vnext) ? settings.vnext[0] : null;
+        const user = vnext && Array.isArray(vnext.users) ? vnext.users[0] : null;
+        if (!vnext) {
+          state.importWarnings.push("settings.vnext[0] is missing.");
+        } else {
+          setFormValue("server", vnext.address || "");
+          setFormValue("port", vnext.port || "");
+        }
+        if (!user) {
+          state.importWarnings.push("settings.vnext[0].users[0] is missing.");
+        } else {
+          setFormValue("secret", user.id || "");
+          setFormValue("cipher", protocol === "vmess" ? (user.security || "") : (user.encryption || ""));
+        }
+      } else if (protocol === "trojan" || protocol === "shadowsocks") {
+        const servers = Array.isArray(settings.servers) ? settings.servers[0] : null;
+        if (!servers) {
+          state.importWarnings.push("settings.servers[0] is missing.");
+        } else {
+          setFormValue("server", servers.address || "");
+          setFormValue("port", servers.port || "");
+          setFormValue("secret", protocol === "trojan" ? (servers.password || "") : (servers.password || ""));
+          setFormValue("cipher", protocol === "shadowsocks" ? (servers.method || "") : "");
+        }
+      } else {
+        state.importWarnings.push("Protocol " + protocol + " import has limited field mapping.");
+      }
+
+      const knownTop = new Set(["tag", "protocol", "settings", "streamSettings"]);
+      for (const key of Object.keys(obj)) {
+        if (!knownTop.has(key)) {
+          state.importWarnings.push("Top-level key not mapped: " + key);
+        }
+      }
+
+      updateTlsVisibility();
+      updateProtocolHint();
+      renderOutput();
+    }
+
+    for (const id of formIds) {
+      const el = byId(id);
+      const eventName = el.type === "checkbox" ? "change" : "input";
+      el.addEventListener(eventName, () => {
+        if (id === "tls-enable") updateTlsVisibility();
+        if (id === "protocol") updateProtocolHint();
+        renderOutput();
+      });
+    }
+
+    byId("build-btn").addEventListener("click", renderOutput);
+    byId("import-btn").addEventListener("click", importV2rayJson);
+    byId("reset-btn").addEventListener("click", resetForm);
+    byId("copy-schema-btn").addEventListener("click", async () => {
+      const ok = await copyText(byId("schema-out").textContent);
+      state.importWarnings = ok ? ["Schema copied to clipboard."] : ["Copy failed. Select and copy manually."];
+      renderOutput();
+    });
+    byId("copy-cmd-btn").addEventListener("click", async () => {
+      const ok = await copyText(byId("cmd-out").textContent);
+      state.importWarnings = ok ? ["Command copied to clipboard."] : ["Copy failed. Select and copy manually."];
+      renderOutput();
+    });
+
+    resetForm();
+  </script>
+</body>
+</html>

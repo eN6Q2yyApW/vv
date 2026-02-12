@@ -1,3 +1,4 @@
+.DS_Store
 /target
 /.nvim_local
 /.envrc

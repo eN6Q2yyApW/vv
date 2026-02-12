@@ -54,6 +54,8 @@ pub enum Command {
     Tmpl(TmplArgs),
     #[command(about = "Print important file paths")]
     Path(PathArgs),
+    #[command(about = "Offline utility tools")]
+    Tools(ToolsArgs),
     #[command(about = "Reserved route command (not implemented in v1)")]
     Route,
     #[command(about = "Reserved dns command (not implemented in v1)")]
@@ -228,6 +230,8 @@ pub enum ObCommand {
     Add {
         #[arg(long, help = "Share link URL to parse and add")]
         from_url: Option<String>,
+        #[arg(long, help = "VV schema JSON string to parse and add")]
+        from_vv: Option<String>,
         #[arg(short = 'e', long, help = "Open editor to input one share link")]
         edit: bool,
     },
@@ -290,6 +294,27 @@ pub enum PathCommand {
     Conf,
     #[command(about = "Print template path")]
     Tmpl,
+}
+
+#[derive(Args, Debug)]
+pub struct ToolsArgs {
+    #[command(subcommand)]
+    pub command: ToolsCommand,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ToolsCommand {
+    #[command(about = "Generate an offline local config-generator web page")]
+    ConfigGenerator {
+        #[arg(long, help = "Try opening the generated page in your default browser")]
+        open: bool,
+        #[arg(
+            long,
+            value_name = "PATH",
+            help = "Write page to explicit path instead of temp location"
+        )]
+        output: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]

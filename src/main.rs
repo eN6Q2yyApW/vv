@@ -9,6 +9,8 @@ mod model;
 mod parser;
 mod render;
 mod store;
+mod tools;
+mod vv_schema;
 
 fn main() {
     env_logger::init();
