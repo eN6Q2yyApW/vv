@@ -1,0 +1,257 @@
+# vv
+
+`vv` is a CLI manager for proxy subscriptions, nodes, groups, and local V2Ray runtime control.
+
+It is designed as a CLI-first project now, with architecture prepared for future multi-client support (for example `sing-box`) and a future TUI.
+
+## Status
+
+Current implementation includes:
+- Subscription management (`subs`)
+- Group management (`gp`)
+- Node/current outbound management (`ob`)
+- Runtime control (`v2`)
+- Template management (`tmpl`)
+- Config generation preview (`confgen`)
+
+Not implemented yet:
+- Route policy (`route`)
+- DNS management (`dns`)
+- `sing-box` adapter runtime generation
+
+## Build
+
+```bash
+cargo build --release
+```
+
+Binary path:
+
+```bash
+./target/release/vv
+```
+
+You can also run directly with Cargo:
+
+```bash
+cargo run -- <command>
+```
+
+## Configuration Home
+
+`vv` stores all state under a config home directory.
+
+Resolution order:
+1. `VV_HOME` environment variable
+2. Platform config directory with app folder `eN6Q2yyApW.vv`
+
+Examples:
+
+```bash
+# Temporary isolated environment
+VV_HOME=/tmp/vv-dev ./target/release/vv path conf
+```
+
+## File Layout
+
+Inside the config home:
+
+- `config.toml` - global settings
+- `subs.toml` - subscriptions
+- `groups.toml` - groups and memberships
+- `nodes/<id>.json` - node objects
+- `state/v2ray.toml` - runtime state
+- `state/subs/<name>.txt` - raw subscription cache
+- `templates/v2ray.json.tmpl` - optional custom template
+
+## Quick Start
+
+### 1. Add a manual node
+
+```bash
+vv ob add --from-url 'ss://aes-128-gcm:pass@1.1.1.1:8388#demo-ss'
+```
+
+Or use editor mode:
+
+```bash
+vv ob add -e
+```
+
+### 2. Select current node(s)
+
+```bash
+vv ob use '~:demo'
+vv ob current
+vv ob current -j
+```
+
+### 3. Generate config preview
+
+```bash
+vv confgen
+```
+
+### 4. Start/inspect/stop runtime
+
+```bash
+vv v2 up
+vv v2 status
+vv v2 logs -n 100
+vv v2 down
+```
+
+## Subscription Workflow
+
+Add and update:
+
+```bash
+vv subs add mysub 'https://example.com/sub'
+vv subs update mysub
+vv subs ls
+```
+
+Update all:
+
+```bash
+vv subs update --all
+```
+
+Conflict handling (non-interactive):
+
+```bash
+vv subs update --all --yes keep
+vv subs update --all --yes replace
+vv subs update --all --yes new
+```
+
+Export raw payload:
+
+```bash
+vv subs export mysub
+```
+
+## Group Workflow
+
+List groups and members:
+
+```bash
+vv gp ls
+vv gp ls mygroup
+vv gp ls -a
+vv gp ls -a -j
+```
+
+Create and modify manual groups:
+
+```bash
+vv gp new mygroup
+vv gp mod mygroup add 'name^:HK,~:JP'
+vv gp mod mygroup rm 'id:node-id'
+vv gp mod mygroup clean
+```
+
+Latency test:
+
+```bash
+vv gp test
+vv gp test mygroup
+```
+
+## Node Selector Syntax
+
+Selectors used by `ob use` and `gp mod add/rm`:
+
+- `id:<node-id>` exact ID
+- `name^:<prefix>` name prefix
+- `~:<keyword>` name contains keyword
+- exact fallback by full ID or exact name
+
+Multiple selectors can be comma-separated.
+
+Example:
+
+```bash
+vv ob use 'name^:HK,~:fallback'
+```
+
+## JSON Output
+
+List/status/current style commands support `-j` / `--json`.
+
+Examples:
+
+```bash
+vv subs ls -j
+vv gp ls -a -j
+vv ob use -l -j
+vv v2 status -j
+```
+
+## Compatibility Model
+
+`config.toml` controls current client and compatibility behavior.
+
+Example:
+
+```toml
+[client]
+kind = "v2ray"
+
+[compatibility]
+selection_mode = "strict"
+```
+
+- `selection_mode = "strict"`:
+  - unsupported nodes are rejected at `ob use`
+- `selection_mode = "defer"`:
+  - unsupported nodes can be selected
+  - startup fails at `vv v2 up`
+
+Current status:
+- `v2ray` is implemented
+- `singbox` exists as a placeholder and returns "not implemented yet"
+
+## Template
+
+Edit/reset template:
+
+```bash
+vv tmpl edit
+vv tmpl reset
+vv path tmpl
+```
+
+Template placeholders required by current renderer:
+- `{{OUTBOUNDS}}`
+- `{{SOCKS_PORT}}`
+
+## Runtime Config
+
+Print runtime config path:
+
+```bash
+vv v2 config-path
+```
+
+Default V2 test URL comes from `config.toml` (`test.default_url`).
+
+## Full Command Help
+
+```bash
+vv --help
+vv subs --help
+vv gp --help
+vv ob --help
+vv v2 --help
+```
+
+## Notes and Limitations
+
+- `route` and `dns` are reserved and not implemented in v1.
+- HTTP latency in `ob test`/`gp test` is direct HTTP timing, not per-node proxied timing yet.
+- V2Ray binary must be available in `PATH` or configured in `config.toml`.
+
+## Design Reference
+
+See `design.md` for current architecture and design decisions.

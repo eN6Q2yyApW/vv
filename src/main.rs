@@ -1,0 +1,19 @@
+use log::debug;
+
+mod app;
+mod cli;
+mod client;
+mod config;
+mod model;
+mod parser;
+mod render;
+mod store;
+
+fn main() {
+    env_logger::init();
+    debug!("debug log is on");
+    if let Err(err) = app::run() {
+        eprintln!("error: {:#}", err);
+        std::process::exit(1);
+    }
+}

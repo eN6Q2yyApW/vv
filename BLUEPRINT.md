@@ -1,0 +1,153 @@
+# vv Design (Current Implementation)
+
+## 1. Goal
+`vv` is a CLI-first proxy manager. It ingests nodes from subscriptions or manual input, stores them as a unified schema, organizes them into groups, and generates runtime config for a selected client.
+
+Current release focus is **v1 CLI** with **V2Ray runtime support**. TUI support is planned later via `ratatui`, reusing the same service and storage layers.
+
+## 2. Scope
+### Implemented in current version
+- Subscription management (`subs`)
+- Group management (`gp`)
+- Node/current outbound management (`ob`)
+- Runtime control for V2Ray (`v2`)
+- Template management (`tmpl`)
+- Path inspection (`path`)
+- Instant config generation (`confgen`)
+
+### Not implemented yet
+- `route` command behavior
+- `dns` command behavior
+- `sing-box` adapter implementation (interface exists, behavior intentionally returns not implemented)
+
+## 3. Terminology
+- **Subscription**: source of share links from providers.
+- **Group**: named collection of node IDs.
+  - Built-in groups: `current`, `manual`
+  - Source types: `reserved`, `sub`, `man`
+- **Node**: unified outbound abstraction (`Node`) parsed from share links.
+- **Template**: user-editable config template used for final V2Ray config rendering.
+
+## 4. Architecture
+The project is split into layers:
+
+- `cli.rs`: command tree and argument/help definitions via `clap derive`
+- `app.rs`: command handlers and business workflow
+- `model.rs`: domain models (`Node`, `Group`, `Subscription`, status views)
+- `store.rs`: text-based persistence and atomic writes
+- `parser.rs`: share-link and subscription payload parsing
+- `client.rs`: client adapter abstraction and capability checks
+- `render.rs`: outbound rendering and template injection
+- `config.rs`: app config and path resolution
+
+Flow:
+1. Parse CLI command
+2. Load config and store
+3. Resolve/update nodes/groups/subscriptions
+4. Validate against current client capability matrix
+5. Generate runtime config when needed
+6. Start/stop/test runtime process
+
+## 5. Storage Design
+All persistent data is plain text.
+
+## Root directory
+Resolved in this order:
+1. `VV_HOME` environment variable
+2. platform config directory under `eN6Q2yyApW.vv`
+
+## Files
+- `config.toml`: runtime/client behavior config
+- `subs.toml`: subscriptions metadata
+- `groups.toml`: group definitions and memberships
+- `nodes/<id>.json`: node records
+- `state/v2ray.toml`: process state
+- `state/subs/<name>.txt`: raw subscription payload cache
+- `templates/v2ray.json.tmpl`: optional user template override
+
+Writes use temp file + rename atomic strategy.
+
+## 6. Unified Node Schema
+Each node stores:
+- identity: `id`, `name`, `protocol`, `server`, `port`
+- auth/transport details
+- extensible `extra` fields
+- metadata:
+  - `source` (`man` or `sub:<name>`)
+  - `hash_full`, `hash_url`, `hash_name`
+  - `updated_at`
+  - `deleted_at` (soft delete tombstone)
+  - latency info (`tcp_ms`, `http_ms`, `tested_at`)
+
+## 7. Subscription Update and Conflict Policy
+On update:
+- Exact content match (`hash_full`) updates timestamp only.
+- URL/name-related collision (`hash_url` or `hash_name`) is treated as conflict.
+- Conflict decision:
+  - interactive: `Y/n/a`
+  - non-interactive: `--yes keep|replace|new`
+- Nodes missing in the latest subscription are soft-deleted (`deleted_at` set).
+
+Group references are retained; missing/deleted members can be cleaned by `gp mod <group> clean`.
+
+## 8. Client Abstraction and Compatibility
+Client abstraction is introduced for future multi-client support.
+
+## Interface
+`ClientAdapter` defines:
+- supported protocol list
+- compatibility validation
+- node -> outbound conversion
+
+## Current adapters
+- `V2rayAdapter`: implemented for VMess/VLESS/Trojan/Shadowsocks
+- `SingboxAdapter`: placeholder, returns explicit "not implemented"
+
+## Compatibility behavior
+- List/show commands include:
+  - `supported_by_current_client`
+  - `unsupported_reason`
+- Selection behavior is configurable:
+  - `strict` (default): reject unsupported nodes at `ob use`
+  - `defer`: allow selection, fail at startup (`v2 up`)
+
+## 9. Runtime and Template Rendering
+`confgen` and `v2 up` share generation pipeline:
+1. collect active nodes from `current`
+2. validate node compatibility with current client adapter
+3. map nodes to client outbounds
+4. load template (user file or built-in)
+5. inject placeholders:
+   - `{{OUTBOUNDS}}`
+   - `{{SOCKS_PORT}}`
+
+`v2 up` writes generated config to runtime path and spawns V2Ray process.
+Process state is tracked in `state/v2ray.toml`.
+
+## 10. Selector Syntax
+Used by `ob use` and `gp mod add/rm`:
+- `id:<node-id>` exact ID
+- `name^:<prefix>` name prefix
+- `~:<keyword>` name substring
+- fallback exact match by full ID or exact name
+
+Comma-separated values are supported.
+
+## 11. Output Contract
+`ls/status/current` style commands support `-j/--json`.
+
+JSON output is intended to be script-friendly:
+- core fields are stable
+- additive fields may be introduced in future versions
+
+## 12. Current Limitations
+- Route and DNS policy systems are not implemented.
+- HTTP latency in node testing is direct HTTP timing, not per-node proxied timing yet.
+- V2Ray runtime integration assumes local binary availability (`PATH` or configured binary).
+- `sing-box` runtime/config generation is not implemented yet.
+
+## 13. Near-Term Extension Path
+- Implement per-node proxied HTTP latency probing.
+- Add complete `sing-box` adapter.
+- Implement `route` and `dns` features.
+- Add ratatui frontend on top of existing app/service/store layers.
