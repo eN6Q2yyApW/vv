@@ -136,6 +136,7 @@ pub fn build_init_config(
     if let Some(overrides) = overrides {
         apply_overrides(&mut base, overrides);
     }
+    base.normalize_path_fields();
     base.compatibility.selection_mode = SelectionMode::Strict;
     validate_init_config(&base)?;
     Ok(base)
@@ -287,6 +288,16 @@ mod tests {
         assert_eq!(config.v2ray.socks_port, 1088);
         assert_eq!(config.v2ray.http_port, 1080);
         assert_eq!(config.compatibility.selection_mode, SelectionMode::Strict);
+    }
+
+    #[test]
+    fn build_init_config_expands_tilde_binary_path() {
+        let mut base = AppConfig::default();
+        base.v2ray.binary = "~/.local/bin/v2ray".to_string();
+
+        let config = build_init_config(base, None).expect("build config");
+        let expected = crate::config::expand_tilde_path("~/.local/bin/v2ray");
+        assert_eq!(config.v2ray.binary, expected);
     }
 
     #[test]

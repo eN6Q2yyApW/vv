@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::env;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use log::debug;
@@ -51,6 +52,12 @@ pub struct AppConfig {
     pub test: TestConfig,
 }
 
+impl AppConfig {
+    pub fn normalize_path_fields(&mut self) {
+        self.v2ray.binary = expand_tilde_path(&self.v2ray.binary);
+    }
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -76,6 +83,48 @@ impl Default for AppConfig {
 
 fn default_v2ray_http_port() -> u16 {
     1080
+}
+
+pub fn expand_tilde_path(path: &str) -> String {
+    expand_tilde_path_with_home(path, current_home_dir().as_deref())
+}
+
+fn expand_tilde_path_with_home(path: &str, home: Option<&Path>) -> String {
+    if path == "~" {
+        return home
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|| path.to_string());
+    }
+
+    let suffix = path.strip_prefix("~/").or_else(|| path.strip_prefix("~\\"));
+    if let Some(suffix) = suffix {
+        if let Some(home) = home {
+            let mut expanded = home.to_path_buf();
+            if !suffix.is_empty() {
+                expanded.push(suffix);
+            }
+            return expanded.to_string_lossy().to_string();
+        }
+    }
+
+    path.to_string()
+}
+
+fn current_home_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        if let Some(user_profile) = env::var_os("USERPROFILE") {
+            return Some(PathBuf::from(user_profile));
+        }
+        let home_drive = env::var_os("HOMEDRIVE")?;
+        let home_path = env::var_os("HOMEPATH")?;
+        return Some(PathBuf::from(home_drive).join(home_path));
+    }
+
+    #[cfg(not(windows))]
+    {
+        env::var_os("HOME").map(PathBuf::from)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -172,5 +221,66 @@ fn default_home_dir() -> Result<PathBuf> {
         let home = std::env::var_os("HOME")
             .context("failed to resolve platform config directory: HOME is not set")?;
         return Ok(PathBuf::from(home).join(".config").join(APP_NAME));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expand_tilde_path_expands_root_and_nested_paths() {
+        let home = Path::new("/tmp/vv-home");
+        assert_eq!(expand_tilde_path_with_home("~", Some(home)), "/tmp/vv-home");
+        assert_eq!(
+            expand_tilde_path_with_home("~/bin/v2ray", Some(home)),
+            "/tmp/vv-home/bin/v2ray"
+        );
+    }
+
+    #[test]
+    fn expand_tilde_path_leaves_non_tilde_and_tilde_user_unchanged() {
+        let home = Path::new("/tmp/vv-home");
+        assert_eq!(
+            expand_tilde_path_with_home("state/generated.v2ray.json", Some(home)),
+            "state/generated.v2ray.json"
+        );
+        assert_eq!(
+            expand_tilde_path_with_home("~someone/bin/v2ray", Some(home)),
+            "~someone/bin/v2ray"
+        );
+    }
+
+    #[test]
+    fn expand_tilde_path_leaves_input_unchanged_without_home() {
+        assert_eq!(expand_tilde_path_with_home("~", None), "~");
+        assert_eq!(
+            expand_tilde_path_with_home("~/bin/v2ray", None),
+            "~/bin/v2ray"
+        );
+    }
+
+    #[test]
+    fn normalize_path_fields_expands_only_absolute_path_fields() {
+        let mut config = AppConfig::default();
+        config.v2ray.binary = "~/.local/bin/v2ray".to_string();
+        config.v2ray.runtime_config_relpath = "~/generated.json".to_string();
+        config.v2ray.log_relpath = "~/logs/v2ray.log".to_string();
+
+        // Only absolute-path style config fields should be normalized.
+        let before = config.clone();
+        config.normalize_path_fields();
+
+        if let Some(home) = current_home_dir() {
+            let home_s = home.to_string_lossy().to_string();
+            assert!(config.v2ray.binary.starts_with(&home_s));
+        } else {
+            assert_eq!(config.v2ray.binary, before.v2ray.binary);
+        }
+        assert_eq!(
+            config.v2ray.runtime_config_relpath,
+            before.v2ray.runtime_config_relpath
+        );
+        assert_eq!(config.v2ray.log_relpath, before.v2ray.log_relpath);
     }
 }

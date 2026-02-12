@@ -83,7 +83,9 @@ impl Store {
     }
 
     pub fn save_config(&self, c: &AppConfig) -> Result<()> {
-        let s = toml::to_string_pretty(c)?;
+        let mut normalized = c.clone();
+        normalized.normalize_path_fields();
+        let s = toml::to_string_pretty(&normalized)?;
         atomic_write(&self.paths.config_path(), s.as_bytes())
     }
 

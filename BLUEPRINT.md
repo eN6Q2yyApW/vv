@@ -79,6 +79,7 @@ Interactive setup also asks for `client.kind`, `v2ray.binary`, `v2ray.socks_port
 For non-interactive workflows, `--init-config-repo` initializes with defaults and optional init JSON overrides.
 `--init-config-json` and `--init-config-json-file` are init-only and fail fast on unknown keys/type mismatch.
 `compatibility.selection_mode` is initialized to `strict`.
+Before writing `config.toml`, only absolute-path style config fields normalize a leading `~` to the current user home directory (currently `v2ray.binary`). Relative-path fields (`v2ray.runtime_config_relpath`, `v2ray.log_relpath`) are persisted as-is.
 
 ## 6. Unified Node Schema
 Each node stores:

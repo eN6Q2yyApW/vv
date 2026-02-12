@@ -62,6 +62,8 @@ Interactive initialization asks for:
 - `v2ray.socks_port` (default `1088`)
 - `v2ray.http_port` (default `1080`)
 
+Absolute path values saved into `config.toml` currently normalize a leading `~` for `v2ray.binary` before persistence. Relative-path fields (`v2ray.runtime_config_relpath`, `v2ray.log_relpath`) are not normalized.
+
 `compatibility.selection_mode` is initialized as `strict` automatically.
 
 To initialize non-interactively, use `--init-config-repo`. In this mode no prompt is shown; values come from defaults or init JSON overrides.
