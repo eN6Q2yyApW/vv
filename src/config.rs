@@ -34,6 +34,8 @@ pub struct V2rayConfig {
     pub runtime_config_relpath: String,
     pub log_relpath: String,
     pub socks_port: u16,
+    #[serde(default = "default_v2ray_http_port")]
+    pub http_port: u16,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -62,13 +64,18 @@ impl Default for AppConfig {
                 binary: "v2ray".to_string(),
                 runtime_config_relpath: "state/generated.v2ray.json".to_string(),
                 log_relpath: "state/v2ray.log".to_string(),
-                socks_port: 10808,
+                socks_port: 1088,
+                http_port: default_v2ray_http_port(),
             },
             test: TestConfig {
                 default_url: "https://www.google.com/generate_204".to_string(),
             },
         }
     }
+}
+
+fn default_v2ray_http_port() -> u16 {
+    1080
 }
 
 #[derive(Debug, Clone)]

@@ -52,6 +52,53 @@ Examples:
 VV_HOME=/tmp/vv-dev ./target/release/vv path conf
 ```
 
+On first run (or if the repo layout is incomplete), `vv` prompts before creating the config repo.
+
+When running `vv` without a subcommand, `vv` prints help first, then checks repo initialization and prompts if needed.
+
+Interactive initialization asks for:
+- `client.kind` (`v2ray` or `singbox`)
+- `v2ray.binary` (default resolved from `PATH`, fallback `v2ray`)
+- `v2ray.socks_port` (default `1088`)
+- `v2ray.http_port` (default `1080`)
+
+`compatibility.selection_mode` is initialized as `strict` automatically.
+
+To initialize non-interactively, use `--init-config-repo`. In this mode no prompt is shown; values come from defaults or init JSON overrides.
+
+```bash
+vv --init-config-repo path conf
+```
+
+You can pass init JSON directly:
+
+```bash
+vv --init-config-repo \
+  --init-config-json '{"client":{"kind":"v2ray"},"v2ray":{"binary":"v2ray","socks_port":1088,"http_port":1080}}' \
+  path conf
+```
+
+Or from a file:
+
+```bash
+vv --init-config-repo --init-config-json-file /path/to/init.json path conf
+```
+
+Or read JSON from stdin:
+
+```bash
+cat /path/to/init.json | vv --init-config-repo --init-config-json-file - path conf
+```
+
+Init JSON accepts only:
+- `client.kind`
+- `v2ray.binary`
+- `v2ray.socks_port`
+- `v2ray.http_port`
+
+Unknown keys or invalid types cause initialization to fail fast.
+After a successful initialization, `vv` prints a summary of values written into `config.toml`.
+
 ## File Layout
 
 Inside the config home:
@@ -200,6 +247,10 @@ kind = "v2ray"
 
 [compatibility]
 selection_mode = "strict"
+
+[v2ray]
+socks_port = 1088
+http_port = 1080
 ```
 
 - `selection_mode = "strict"`:

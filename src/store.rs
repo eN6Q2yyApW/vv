@@ -31,16 +31,28 @@ impl Store {
         Self { paths }
     }
 
+    pub fn is_layout_initialized(&self) -> bool {
+        self.paths.home.is_dir()
+            && self.paths.config_path().is_file()
+            && self.paths.subs_path().is_file()
+            && self.paths.groups_path().is_file()
+            && self.paths.nodes_dir().is_dir()
+            && self.paths.state_dir().is_dir()
+            && self.paths.v2_state_path().is_file()
+            && self.paths.templates_dir().is_dir()
+            && self.paths.sub_raw_dir().is_dir()
+    }
+
     pub fn ensure_layout(&self) -> Result<()> {
         fs::create_dir_all(&self.paths.home)?;
         fs::create_dir_all(self.paths.nodes_dir())?;
         fs::create_dir_all(self.paths.state_dir())?;
         fs::create_dir_all(self.paths.templates_dir())?;
         fs::create_dir_all(self.paths.sub_raw_dir())?;
+        Ok(())
+    }
 
-        if !self.paths.config_path().exists() {
-            self.save_config(&AppConfig::default())?;
-        }
+    pub fn ensure_state_files(&self) -> Result<()> {
         if !self.paths.subs_path().exists() {
             self.save_subscriptions(&SubscriptionsFile::default())?;
         }
@@ -61,7 +73,6 @@ impl Store {
         if !self.paths.v2_state_path().exists() {
             self.save_v2_state(&V2rayState::default())?;
         }
-
         Ok(())
     }
 

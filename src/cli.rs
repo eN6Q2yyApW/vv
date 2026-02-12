@@ -8,8 +8,34 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
     long_about = "vv manages proxy nodes from subscriptions and manual input, organizes them into groups, and controls a local V2Ray runtime."
 )]
 pub struct Cli {
+    #[arg(
+        long,
+        global = true,
+        help = "Initialize config repository in non-interactive mode"
+    )]
+    pub init_config_repo: bool,
+
+    #[arg(
+        long,
+        global = true,
+        requires = "init_config_repo",
+        conflicts_with = "init_config_json_file",
+        help = "JSON overrides for init config, only valid with --init-config-repo"
+    )]
+    pub init_config_json: Option<String>,
+
+    #[arg(
+        long,
+        global = true,
+        value_name = "PATH",
+        requires = "init_config_repo",
+        conflicts_with = "init_config_json",
+        help = "Read init config overrides JSON from file; use '-' to read from stdin"
+    )]
+    pub init_config_json_file: Option<String>,
+
     #[command(subcommand)]
-    pub command: Command,
+    pub command: Option<Command>,
 }
 
 #[derive(Subcommand, Debug)]

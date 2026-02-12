@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Seek, Write};
+use std::io::{self, BufRead, BufReader, IsTerminal, Read, Seek, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow};
 use chrono::Utc;
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 use serde_json::json;
 
 use crate::cli::{
@@ -17,6 +17,7 @@ use crate::cli::{
 };
 use crate::client::adapter_for;
 use crate::config::{AppConfig, AppPaths, SelectionMode};
+use crate::init;
 use crate::model::{
     Group, GroupSource, GroupsFile, Node, NodeView, SubscriptionsFile, V2StatusView,
 };
@@ -28,10 +29,20 @@ pub fn run() -> Result<()> {
     let cli = Cli::parse();
     let paths = AppPaths::resolve()?;
     let store = Store::new(paths);
-    store.ensure_layout()?;
+
+    if cli.command.is_none() {
+        print_help()?;
+    }
+
+    ensure_config_repo(&store, &cli)?;
+
+    let Some(command) = cli.command else {
+        return Ok(());
+    };
+
     let config = store.load_config()?;
 
-    match cli.command {
+    match command {
         RootCommand::V2(args) => handle_v2(args.command, &store, &config),
         RootCommand::Subs(args) => handle_subs(args.command, &store, &config),
         RootCommand::Gp(args) => handle_gp(args.command, &store, &config),
@@ -48,6 +59,81 @@ pub fn run() -> Result<()> {
             Ok(())
         }
     }
+}
+
+fn print_help() -> Result<()> {
+    let mut cmd = Cli::command();
+    cmd.print_help().context("print help")?;
+    io::stdout().flush().context("flush help output")?;
+    println!();
+    Ok(())
+}
+
+fn ensure_config_repo(store: &Store, cli: &Cli) -> Result<()> {
+    if store.is_layout_initialized() {
+        return Ok(());
+    }
+
+    if cli.init_config_repo {
+        let overrides = init::load_init_overrides(
+            cli.init_config_json.as_deref(),
+            cli.init_config_json_file.as_deref(),
+        )?;
+        let base = load_base_init_config(store)?;
+        let config = init::build_init_config(base, overrides.as_ref())?;
+        return initialize_config_repo(store, &config);
+    }
+
+    if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
+        return Err(anyhow!(
+            "config repo is not initialized at {}; rerun with --init-config-repo to initialize it",
+            store.paths.home.as_path().display()
+        ));
+    }
+
+    eprintln!(
+        "config repo does not exist or is incomplete at {}",
+        store.paths.home.as_path().display()
+    );
+    eprint!("initialize it now? [Y/n]: ");
+    io::stderr().flush()?;
+
+    let mut input = String::new();
+    io::stdin().read_line(&mut input)?;
+    let answer = input.trim().to_ascii_lowercase();
+    let yes = answer.is_empty() || answer == "y" || answer == "yes";
+
+    if !yes {
+        return Err(anyhow!(
+            "config repo initialization declined; rerun with --init-config-repo when ready"
+        ));
+    }
+
+    let base = load_base_init_config(store)?;
+    let overrides = init::prompt_init_overrides(&base)?;
+    let config = init::build_init_config(base, Some(&overrides))?;
+    initialize_config_repo(store, &config)
+}
+
+fn load_base_init_config(store: &Store) -> Result<AppConfig> {
+    if store.paths.config_path().is_file() {
+        return store
+            .load_config()
+            .context("load existing config.toml for initialization");
+    }
+    Ok(init::default_init_config())
+}
+
+fn initialize_config_repo(store: &Store, config: &AppConfig) -> Result<()> {
+    store.ensure_layout()?;
+    store.ensure_state_files()?;
+    store.save_config(config)?;
+    println!(
+        "config repo initialized at {}",
+        store.paths.home.as_path().display()
+    );
+    init::print_init_summary(config);
+    Ok(())
 }
 
 fn handle_subs(cmd: SubsCommand, store: &Store, _config: &AppConfig) -> Result<()> {

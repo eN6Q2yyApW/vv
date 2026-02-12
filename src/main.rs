@@ -4,6 +4,7 @@ mod app;
 mod cli;
 mod client;
 mod config;
+mod init;
 mod model;
 mod parser;
 mod render;

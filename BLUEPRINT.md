@@ -42,11 +42,18 @@ The project is split into layers:
 
 Flow:
 1. Parse CLI command
-2. Load config and store
-3. Resolve/update nodes/groups/subscriptions
-4. Validate against current client capability matrix
-5. Generate runtime config when needed
-6. Start/stop/test runtime process
+2. If no subcommand is provided, print root help text
+3. Resolve config repo home path and check layout
+4. If layout is missing/incomplete:
+   - interactive mode: ask init confirmation, then ask basic config fields
+   - `--init-config-repo` mode: skip prompts and use defaults + optional JSON overrides
+5. Persist config and required state files
+6. Print init summary after successful initialization
+7. Load config and store
+8. Resolve/update nodes/groups/subscriptions
+9. Validate against current client capability matrix
+10. Generate runtime config when needed
+11. Start/stop/test runtime process
 
 ## 5. Storage Design
 All persistent data is plain text.
@@ -66,6 +73,12 @@ Resolved in this order:
 - `templates/v2ray.json.tmpl`: optional user template override
 
 Writes use temp file + rename atomic strategy.
+
+If the config repo is missing or incomplete, startup prompts user to initialize it (`Y/n`).
+Interactive setup also asks for `client.kind`, `v2ray.binary`, `v2ray.socks_port`, and `v2ray.http_port`.
+For non-interactive workflows, `--init-config-repo` initializes with defaults and optional init JSON overrides.
+`--init-config-json` and `--init-config-json-file` are init-only and fail fast on unknown keys/type mismatch.
+`compatibility.selection_mode` is initialized to `strict`.
 
 ## 6. Unified Node Schema
 Each node stores:
@@ -120,6 +133,8 @@ Client abstraction is introduced for future multi-client support.
 5. inject placeholders:
    - `{{OUTBOUNDS}}`
    - `{{SOCKS_PORT}}`
+
+`v2ray.http_port` is persisted for future HTTP inbound/runtime usage but is not consumed by current renderer/runtime flow.
 
 `v2 up` writes generated config to runtime path and spawns V2Ray process.
 Process state is tracked in `state/v2ray.toml`.
