@@ -210,16 +210,20 @@ vv gp test mygroup
 Selectors used by `ob use` and `gp mod add/rm`:
 
 - `id:<node-id>` exact ID
+- `name:<exact>` exact name
 - `name^:<prefix>` name prefix
 - `~:<keyword>` name contains keyword
-- exact fallback by full ID or exact name
+- `<uuid-prefix>` default selector for node ID prefix
 
 Multiple selectors can be comma-separated.
+If a UUID prefix matches multiple nodes, the command fails and shows candidates.
 
 Example:
 
 ```bash
 vv ob use 'name^:HK,~:fallback'
+vv ob use 'a1b2c3d4'
+vv ob use 'name:上海CN2'
 ```
 
 ## JSON Output

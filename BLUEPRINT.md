@@ -142,11 +142,13 @@ Process state is tracked in `state/v2ray.toml`.
 ## 10. Selector Syntax
 Used by `ob use` and `gp mod add/rm`:
 - `id:<node-id>` exact ID
+- `name:<exact>` exact name
 - `name^:<prefix>` name prefix
 - `~:<keyword>` name substring
-- fallback exact match by full ID or exact name
+- unprefixed selector defaults to `<uuid-prefix>` match
 
 Comma-separated values are supported.
+If an unprefixed UUID prefix matches multiple nodes, selection fails and candidates are shown.
 
 ## 11. Output Contract
 `ls/status/current` style commands support `-j/--json`.

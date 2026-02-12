@@ -200,7 +200,7 @@ pub enum GpModAction {
     Add {
         #[arg(
             value_delimiter = ',',
-            help = "Node selectors, comma-separated (id:<id>, name^:<prefix>, ~:<keyword>)"
+            help = "Node selectors, comma-separated (<uuid-prefix>, id:<id>, name:<exact>, name^:<prefix>, ~:<keyword>)"
         )]
         selectors: Vec<String>,
     },
@@ -208,7 +208,7 @@ pub enum GpModAction {
     Rm {
         #[arg(
             value_delimiter = ',',
-            help = "Node selectors, comma-separated (id:<id>, name^:<prefix>, ~:<keyword>)"
+            help = "Node selectors, comma-separated (<uuid-prefix>, id:<id>, name:<exact>, name^:<prefix>, ~:<keyword>)"
         )]
         selectors: Vec<String>,
     },
@@ -235,7 +235,7 @@ pub enum ObCommand {
     Use {
         #[arg(
             value_delimiter = ',',
-            help = "Node selectors, comma-separated (id:<id>, name^:<prefix>, ~:<keyword>)"
+            help = "Node selectors, comma-separated (<uuid-prefix>, id:<id>, name:<exact>, name^:<prefix>, ~:<keyword>)"
         )]
         selectors: Vec<String>,
         #[arg(

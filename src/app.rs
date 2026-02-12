@@ -929,6 +929,13 @@ fn resolve_selectors(nodes: &[Node], selectors: &[String]) -> Result<Vec<String>
                     .filter(|n| n.id == id)
                     .map(|n| n.id.clone()),
             );
+        } else if let Some(name) = s.strip_prefix("name:") {
+            local.extend(
+                active_nodes
+                    .iter()
+                    .filter(|n| n.name == name)
+                    .map(|n| n.id.clone()),
+            );
         } else if let Some(prefix) = s.strip_prefix("name^:") {
             local.extend(
                 active_nodes
@@ -947,9 +954,28 @@ fn resolve_selectors(nodes: &[Node], selectors: &[String]) -> Result<Vec<String>
             local.extend(
                 active_nodes
                     .iter()
-                    .filter(|n| n.id == *s || n.name == *s)
+                    .filter(|n| n.id.starts_with(s))
                     .map(|n| n.id.clone()),
             );
+            if local.len() > 1 {
+                let mut candidates = active_nodes
+                    .iter()
+                    .filter(|n| n.id.starts_with(s))
+                    .map(|n| format!("{} {}", n.id, n.name))
+                    .collect::<Vec<_>>();
+                candidates.sort();
+                let candidates_block = candidates
+                    .iter()
+                    .map(|line| format!("    {}", line))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                return Err(anyhow!(
+                    "selector {} is ambiguous ({} matches):\n{}",
+                    s,
+                    candidates.len(),
+                    candidates_block
+                ));
+            }
         }
 
         if local.is_empty() {
@@ -963,6 +989,158 @@ fn resolve_selectors(nodes: &[Node], selectors: &[String]) -> Result<Vec<String>
     }
 
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_selectors;
+    use crate::model::{Node, NodeAuth, NodeMetadata, NodeProtocol, NodeTransport, TransportType};
+    use serde_json::json;
+
+    fn mk_node(id: &str, name: &str) -> Node {
+        Node {
+            id: id.to_string(),
+            name: name.to_string(),
+            protocol: NodeProtocol::Vmess,
+            server: "127.0.0.1".to_string(),
+            port: 443,
+            auth: NodeAuth::default(),
+            transport: NodeTransport {
+                transport_type: TransportType::Tcp,
+                path: None,
+                host: None,
+                tls: None,
+            },
+            extra: json!({}),
+            metadata: NodeMetadata::new(
+                "sub:test".to_string(),
+                format!("full-{}", id),
+                format!("url-{}", id),
+                format!("name-{}", name),
+            ),
+        }
+    }
+
+    #[test]
+    fn selector_id_exact_match() {
+        let nodes = vec![mk_node("abc-111", "HK"), mk_node("def-222", "JP")];
+        let selected = resolve_selectors(&nodes, &["id:abc-111".to_string()]).unwrap();
+        assert_eq!(selected, vec!["abc-111".to_string()]);
+    }
+
+    #[test]
+    fn selector_name_exact_match() {
+        let nodes = vec![mk_node("abc-111", "上海"), mk_node("def-222", "东京")];
+        let selected = resolve_selectors(&nodes, &["name:上海".to_string()]).unwrap();
+        assert_eq!(selected, vec!["abc-111".to_string()]);
+    }
+
+    #[test]
+    fn selector_name_prefix_match() {
+        let nodes = vec![
+            mk_node("abc-111", "HK-A"),
+            mk_node("def-222", "HK-B"),
+            mk_node("ghi-333", "JP-A"),
+        ];
+        let selected = resolve_selectors(&nodes, &["name^:HK".to_string()]).unwrap();
+        assert_eq!(selected, vec!["abc-111".to_string(), "def-222".to_string()]);
+    }
+
+    #[test]
+    fn selector_name_keyword_match() {
+        let nodes = vec![
+            mk_node("abc-111", "CN2-HK"),
+            mk_node("def-222", "CN2-JP"),
+            mk_node("ghi-333", "US"),
+        ];
+        let selected = resolve_selectors(&nodes, &["~:CN2".to_string()]).unwrap();
+        assert_eq!(selected, vec!["abc-111".to_string(), "def-222".to_string()]);
+    }
+
+    #[test]
+    fn selector_uuid_prefix_single_match() {
+        let nodes = vec![
+            mk_node("a1b2c3d4-1111", "上海"),
+            mk_node("f9e8d7c6-2222", "东京"),
+        ];
+        let selected = resolve_selectors(&nodes, &["a1b2".to_string()]).unwrap();
+        assert_eq!(selected, vec!["a1b2c3d4-1111".to_string()]);
+    }
+
+    #[test]
+    fn selector_uuid_prefix_full_id_match() {
+        let nodes = vec![
+            mk_node("a1b2c3d4-1111", "上海"),
+            mk_node("f9e8d7c6-2222", "东京"),
+        ];
+        let selected = resolve_selectors(&nodes, &["a1b2c3d4-1111".to_string()]).unwrap();
+        assert_eq!(selected, vec!["a1b2c3d4-1111".to_string()]);
+    }
+
+    #[test]
+    fn selector_uuid_prefix_not_found() {
+        let nodes = vec![
+            mk_node("a1b2c3d4-1111", "上海"),
+            mk_node("f9e8d7c6-2222", "东京"),
+        ];
+        let err = resolve_selectors(&nodes, &["zzz".to_string()]).unwrap_err();
+        assert!(err.to_string().contains("selector zzz matched no node"));
+    }
+
+    #[test]
+    fn selector_uuid_prefix_ambiguous() {
+        let nodes = vec![mk_node("abc-111", "上海"), mk_node("abd-222", "东京")];
+        let err = resolve_selectors(&nodes, &["ab".to_string()]).unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("selector ab is ambiguous"));
+        assert!(msg.contains("matches):\n    "));
+        assert!(msg.contains("abc-111 上海"));
+        assert!(msg.contains("abd-222 东京"));
+    }
+
+    #[test]
+    fn selector_excludes_deleted_nodes() {
+        let mut active = mk_node("abc-111", "HK");
+        let mut deleted = mk_node("def-222", "HK-deleted");
+        active.metadata.deleted_at = None;
+        deleted.metadata.deleted_at = Some("2026-01-01T00:00:00Z".to_string());
+        let nodes = vec![active, deleted];
+
+        let selected = resolve_selectors(&nodes, &["def".to_string()]);
+        assert!(selected.is_err());
+        assert!(
+            selected
+                .unwrap_err()
+                .to_string()
+                .contains("selector def matched no node")
+        );
+    }
+
+    #[test]
+    fn selector_mixed_modes_union_and_dedup() {
+        let nodes = vec![
+            mk_node("abc-111", "HK-1"),
+            mk_node("abd-222", "HK-2"),
+            mk_node("zzz-333", "JP"),
+        ];
+        let selected = resolve_selectors(
+            &nodes,
+            &[
+                "name^:HK".to_string(),
+                "abc".to_string(),
+                "id:zzz-333".to_string(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            selected,
+            vec![
+                "abc-111".to_string(),
+                "abd-222".to_string(),
+                "zzz-333".to_string()
+            ]
+        );
+    }
 }
 
 fn test_nodes_and_persist(
