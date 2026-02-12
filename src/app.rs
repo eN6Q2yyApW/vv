@@ -10,6 +10,8 @@ use anyhow::{Context, Result, anyhow};
 use chrono::Utc;
 use clap::{CommandFactory, Parser};
 use serde_json::json;
+use tabled::settings::Style;
+use tabled::{Table, Tabled};
 
 use crate::cli::{
     Cli, Command as RootCommand, ConflictPolicy, GpCommand, GpModAction, ObCommand, PathCommand,
@@ -228,14 +230,16 @@ fn handle_subs(cmd: SubsCommand, store: &Store, _config: &AppConfig) -> Result<(
             if json {
                 println!("{}", serde_json::to_string_pretty(&subs.subscriptions)?);
             } else {
-                for s in subs.subscriptions {
-                    println!(
-                        "{}\t{}\t{}",
-                        s.name,
-                        s.url,
-                        s.last_updated.unwrap_or_else(|| "never".to_string())
-                    );
-                }
+                let rows = subs
+                    .subscriptions
+                    .into_iter()
+                    .map(|s| SubscriptionRow {
+                        name: s.name,
+                        url: s.url,
+                        last_updated: s.last_updated.unwrap_or_else(|| "never".to_string()),
+                    })
+                    .collect::<Vec<_>>();
+                print_psql_table(rows);
             }
             Ok(())
         }
@@ -435,30 +439,26 @@ fn handle_gp(cmd: GpCommand, store: &Store, config: &AppConfig) -> Result<()> {
             let adapter = adapter_for(&config.client.kind);
 
             if all {
-                let mut out = HashMap::new();
-                for g in groups.groups {
-                    let views = members_to_views(&g.members, &nodes, &*adapter);
-                    out.insert(g.name, views);
-                }
                 if json {
+                    let mut out = HashMap::new();
+                    for g in groups.groups {
+                        let views = members_to_views(&g.members, &nodes, &*adapter);
+                        out.insert(g.name, views);
+                    }
                     println!("{}", serde_json::to_string_pretty(&out)?);
                 } else {
-                    for (group, views) in out {
-                        println!("[{}]", group);
-                        for v in views {
-                            println!(
-                                "{}\t{}\t{:?}\t{}",
-                                v.id,
-                                v.name,
-                                v.protocol,
-                                if v.supported_by_current_client {
-                                    "ok"
-                                } else {
-                                    "unsupported"
-                                }
-                            );
-                        }
+                    let mut rows = Vec::new();
+                    for g in groups.groups {
+                        let views = members_to_views(&g.members, &nodes, &*adapter);
+                        rows.extend(views.into_iter().map(|v| GroupMemberRow {
+                            group: g.name.clone(),
+                            id: v.id,
+                            name: v.name,
+                            protocol: format!("{:?}", v.protocol),
+                            support: support_label(v.supported_by_current_client).to_string(),
+                        }));
                     }
+                    print_psql_table(rows);
                 }
                 return Ok(());
             }
@@ -473,19 +473,16 @@ fn handle_gp(cmd: GpCommand, store: &Store, config: &AppConfig) -> Result<()> {
                 if json {
                     println!("{}", serde_json::to_string_pretty(&views)?);
                 } else {
-                    for v in views {
-                        println!(
-                            "{}\t{}\t{:?}\t{}",
-                            v.id,
-                            v.name,
-                            v.protocol,
-                            if v.supported_by_current_client {
-                                "ok"
-                            } else {
-                                "unsupported"
-                            }
-                        );
-                    }
+                    let rows = views
+                        .into_iter()
+                        .map(|v| NodeCompatRow {
+                            id: v.id,
+                            name: v.name,
+                            protocol: format!("{:?}", v.protocol),
+                            support: support_label(v.supported_by_current_client).to_string(),
+                        })
+                        .collect::<Vec<_>>();
+                    print_psql_table(rows);
                 }
                 return Ok(());
             }
@@ -493,9 +490,16 @@ fn handle_gp(cmd: GpCommand, store: &Store, config: &AppConfig) -> Result<()> {
             if json {
                 println!("{}", serde_json::to_string_pretty(&groups.groups)?);
             } else {
-                for g in groups.groups {
-                    println!("{}\t{:?}\t{}", g.name, g.source, g.members.len());
-                }
+                let rows = groups
+                    .groups
+                    .into_iter()
+                    .map(|g| GroupSummaryRow {
+                        name: g.name,
+                        source: format!("{:?}", g.source).to_lowercase(),
+                        members: g.members.len(),
+                    })
+                    .collect::<Vec<_>>();
+                print_psql_table(rows);
             }
             Ok(())
         }
@@ -650,9 +654,15 @@ fn handle_ob(cmd: ObCommand, store: &Store, config: &AppConfig) -> Result<()> {
                 if json {
                     println!("{}", serde_json::to_string_pretty(&views)?);
                 } else {
-                    for v in views {
-                        println!("{}\t{}\t{:?}", v.id, v.name, v.protocol);
-                    }
+                    let rows = views
+                        .into_iter()
+                        .map(|v| NodeRow {
+                            id: v.id,
+                            name: v.name,
+                            protocol: format!("{:?}", v.protocol),
+                        })
+                        .collect::<Vec<_>>();
+                    print_psql_table(rows);
                 }
                 return Ok(());
             }
@@ -703,9 +713,15 @@ fn handle_ob(cmd: ObCommand, store: &Store, config: &AppConfig) -> Result<()> {
             if json {
                 println!("{}", serde_json::to_string_pretty(&views)?);
             } else {
-                for v in views {
-                    println!("{}\t{}\t{:?}", v.id, v.name, v.protocol);
-                }
+                let rows = views
+                    .into_iter()
+                    .map(|v| NodeRow {
+                        id: v.id,
+                        name: v.name,
+                        protocol: format!("{:?}", v.protocol),
+                    })
+                    .collect::<Vec<_>>();
+                print_psql_table(rows);
             }
             Ok(())
         }
@@ -803,6 +819,57 @@ fn ensure_builtin_groups(groups: &mut GroupsFile) {
             members: Vec::new(),
         });
     }
+}
+
+#[derive(Tabled)]
+struct SubscriptionRow {
+    name: String,
+    url: String,
+    last_updated: String,
+}
+
+#[derive(Tabled)]
+struct GroupMemberRow {
+    group: String,
+    id: String,
+    name: String,
+    protocol: String,
+    support: String,
+}
+
+#[derive(Tabled)]
+struct NodeCompatRow {
+    id: String,
+    name: String,
+    protocol: String,
+    support: String,
+}
+
+#[derive(Tabled)]
+struct GroupSummaryRow {
+    name: String,
+    source: String,
+    members: usize,
+}
+
+#[derive(Tabled)]
+struct NodeRow {
+    id: String,
+    name: String,
+    protocol: String,
+}
+
+fn print_psql_table<T>(rows: Vec<T>)
+where
+    T: Tabled,
+{
+    let mut table = Table::new(rows);
+    table.with(Style::psql());
+    println!("{table}");
+}
+
+fn support_label(supported: bool) -> &'static str {
+    if supported { "ok" } else { "unsupported" }
 }
 
 fn members_to_views(

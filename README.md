@@ -225,6 +225,7 @@ vv ob use 'name^:HK,~:fallback'
 ## JSON Output
 
 List/status/current style commands support `-j` / `--json`.
+Without `-j`, list-style commands are rendered as PostgreSQL-style tables.
 
 Examples:
 

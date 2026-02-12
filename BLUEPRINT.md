@@ -150,6 +150,7 @@ Comma-separated values are supported.
 
 ## 11. Output Contract
 `ls/status/current` style commands support `-j/--json`.
+Without `-j`, list-style commands render as PostgreSQL-style tables.
 
 JSON output is intended to be script-friendly:
 - core fields are stable
