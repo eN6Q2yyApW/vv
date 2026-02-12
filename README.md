@@ -283,6 +283,7 @@ vv path tmpl
 Template placeholders required by current renderer:
 - `{{OUTBOUNDS}}`
 - `{{SOCKS_PORT}}`
+- `{{HTTP_PORT}}`
 
 ## Runtime Config
 

@@ -1232,7 +1232,12 @@ fn generate_client_config(store: &Store, config: &AppConfig) -> Result<String> {
 
     let outbounds = build_outbounds(&*adapter, &selected_nodes)?;
     let template = store.load_template(DEFAULT_V2RAY_TEMPLATE)?;
-    render_v2ray_template(&template, &outbounds, config.v2ray.socks_port)
+    render_v2ray_template(
+        &template,
+        &outbounds,
+        config.v2ray.socks_port,
+        config.v2ray.http_port,
+    )
 }
 
 fn v2_up(store: &Store, config: &AppConfig) -> Result<()> {

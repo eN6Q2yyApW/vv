@@ -134,8 +134,9 @@ Client abstraction is introduced for future multi-client support.
 5. inject placeholders:
    - `{{OUTBOUNDS}}`
    - `{{SOCKS_PORT}}`
+   - `{{HTTP_PORT}}`
 
-`v2ray.http_port` is persisted for future HTTP inbound/runtime usage but is not consumed by current renderer/runtime flow.
+`v2ray.http_port` is consumed by config rendering to generate local HTTP inbound configuration.
 
 `v2 up` writes generated config to runtime path and spawns V2Ray process.
 Process state is tracked in `state/v2ray.toml`.
